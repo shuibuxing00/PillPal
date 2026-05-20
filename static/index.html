@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PillPal - Medication Interaction Checker</title>
+  <style>
+    body {
+      font-family: Inter, Arial, sans-serif;
+      background: #f2f7ff;
+      margin: 0;
+      padding: 0;
+      color: #1c1f34;
+    }
+
+    .container {
+      max-width: 760px;
+      margin: 2rem auto;
+      padding: 1.5rem;
+      background: #ffffff;
+      border-radius: 20px;
+      box-shadow: 0 24px 60px rgba(17, 24, 39, 0.08);
+    }
+
+    h1 {
+      margin-top: 0;
+      font-size: 2rem;
+      color: #0f172a;
+    }
+
+    p.lead {
+      color: #475569;
+      line-height: 1.7;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 0.5rem;
+      font-weight: 600;
+    }
+
+    input[type="text"], textarea {
+      width: 100%;
+      padding: 0.95rem 1rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      font-size: 1rem;
+      margin-bottom: 1rem;
+      box-sizing: border-box;
+    }
+
+    input[type="file"] {
+      margin-bottom: 1rem;
+    }
+
+    button {
+      background: #2563eb;
+      border: none;
+      color: white;
+      padding: 0.95rem 1.4rem;
+      border-radius: 14px;
+      font-size: 1rem;
+      cursor: pointer;
+      margin-right: 0.75rem;
+    }
+
+    button.secondary {
+      background: #64748b;
+    }
+
+    .result-card {
+      margin-top: 1.5rem;
+      padding: 1.4rem;
+      border-radius: 18px;
+      background: #eef2ff;
+      border: 1px solid #c7d2fe;
+    }
+
+    .warning {
+      color: #991b1b;
+      font-weight: 700;
+    }
+
+    .success {
+      color: #166534;
+      font-weight: 700;
+    }
+
+    .footer-note {
+      margin-top: 1rem;
+      color: #475569;
+      font-size: 0.95rem;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>PillPal</h1>
+    <p class="lead">Home medication interaction checker. Upload a medicine package photo or type the drug name manually, then compare against your current medications.</p>
+
+    <label for="currentMedications">Current medications</label>
+    <input id="currentMedications" type="text" placeholder="Aspirin, Lisinopril, Metformin" />
+    <p class="footer-note">Your current list is saved in your browser for the next visit.</p>
+
+    <form id="uploadForm">
+      <label for="imageInput">Upload medicine image</label>
+      <input id="imageInput" type="file" accept="image/*" capture="environment" />
+      <button type="submit">Upload & Check</button>
+    </form>
+
+    <hr />
+
+    <form id="manualForm">
+      <label for="manualDrug">Manual drug name (fallback)</label>
+      <input id="manualDrug" type="text" placeholder="e.g. Aspirin" />
+      <button type="submit" class="secondary">Check manually</button>
+    </form>
+
+    <div id="resultArea" class="result-card" style="display:none;"></div>
+
+    <p class="footer-note">Disclaimer: This tool is for screening purposes only and does not replace professional medical advice.</p>
+  </div>
+
+  <script>
+    const currentMedicationsInput = document.getElementById('currentMedications');
+    const uploadForm = document.getElementById('uploadForm');
+    const manualForm = document.getElementById('manualForm');
+    const resultArea = document.getElementById('resultArea');
+    const manualDrugInput = document.getElementById('manualDrug');
+
+    const STORAGE_KEY = 'pillpal_current_medications';
+
+    function loadSavedMedications() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) currentMedicationsInput.value = saved;
+    }
+
+    function saveMedications() {
+      localStorage.setItem(STORAGE_KEY, currentMedicationsInput.value.trim());
+    }
+
+    function renderResult(data) {
+      resultArea.style.display = 'block';
+      const status = data.conflict_found ? 'warning' : 'success';
+      const title = data.conflict_found
+        ? 'Potential interaction found' : 'No interaction detected for the selected drug';
+      const details = data.conflict_details || 'No known interactions were found with your current list.';
+
+      resultArea.innerHTML = `
+        <div class="${status}"><strong>${title}</strong></div>
+        <p><strong>Detected drug:</strong> ${data.detected_drug}</p>
+        <p><strong>Current medications:</strong> ${data.current_drugs.join(', ') || 'None'}</p>
+        <p><strong>Details:</strong> ${details}</p>
+        <p><em>${data.disclaimer}</em></p>
+      `;
+    }
+
+    async function postData(url, data) {
+      const response = await fetch(url, { method: 'POST', body: data });
+      return response.json();
+    }
+
+    uploadForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const fileInput = document.getElementById('imageInput');
+      if (!fileInput.files.length) {
+        alert('Please select a medicine image first.');
+        return;
+      }
+
+      saveMedications();
+      const formData = new FormData();
+      formData.append('image', fileInput.files[0]);
+      formData.append('current_drugs', currentMedicationsInput.value);
+
+      const data = await postData('/upload', formData);
+      renderResult(data);
+    });
+
+    manualForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const manualDrug = manualDrugInput.value.trim();
+      if (!manualDrug) {
+        alert('Please enter a drug name to check.');
+        return;
+      }
+
+      saveMedications();
+      const formData = new FormData();
+      formData.append('manual_drug', manualDrug);
+      formData.append('current_drugs', currentMedicationsInput.value);
+
+      const data = await postData('/check', formData);
+      renderResult(data);
+    });
+
+    loadSavedMedications();
+  </script>
+</body>
+</html>

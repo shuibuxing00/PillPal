@@ -1,0 +1,5 @@
+Flask>=2.0
+pytesseract>=0.3
+Pillow>=9.0
+fuzzywuzzy>=0.18
+pytest>=7.0
